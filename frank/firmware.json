@@ -1,0 +1,71 @@
+{
+  "$schema": "https://raw.githubusercontent.com/rh1tech/frank-firmware/main/schema/firmware.schema.json",
+  "schema": 1,
+  "slug": "pico-vector06c",
+  "name": "Vector-06C",
+  "category": "computer",
+  "authors": [
+    "DnCraptor",
+    "Viktor Pykhonin"
+  ],
+  "psram": "optional",
+  "audio": [
+    "I2S",
+    "PWM"
+  ],
+  "text": {
+    "en": {
+      "excerpt": "Vector-06C, a Soviet home computer: tapes, floppy and hard disk images, RAM disks and snapshots.",
+      "summary": "An emulator of the Vector-06C, a Soviet home computer, based on Emu80 v4 by Viktor Pykhonin. The boot ROM is built in; programs, floppy, hard disk and RAM disk images are loaded from the SD card.",
+      "highlights": [
+        "Programs: .rom, .r0m, .vec, .cas, .bas.",
+        "Two floppy drives (.fdd), a hard disk (.hdd, .img) and two RAM disks (.edd).",
+        "Twelve snapshot slots.",
+        "QWERTY, JCUKEN and smart keyboard layouts.",
+        "HDMI, VGA, composite PAL/NTSC or RGB, depending on the board and the file.",
+        "PS/2 and USB keyboards, NES gamepad.",
+        "PSRAM is optional: without it the firmware uses a swap file on the SD card."
+      ]
+    },
+    "ru": {
+      "excerpt": "Вектор-06Ц: ленты, образы дискет и жёсткого диска, RAM-диски и снимки состояния.",
+      "summary": "Эмулятор советского домашнего компьютера Вектор-06Ц на основе Emu80 v4 Виктора Пыхонина. Загрузочное ПЗУ встроено, программы и образы дискет, жёсткого диска и RAM-дисков загружаются с SD-карты.",
+      "highlights": [
+        "Программы: .rom, .r0m, .vec, .cas, .bas.",
+        "Два дисковода (.fdd), жёсткий диск (.hdd, .img) и два RAM-диска (.edd).",
+        "Двенадцать ячеек снимков состояния.",
+        "Раскладки QWERTY, ЙЦУКЕН и «умная».",
+        "HDMI, VGA, композит PAL/NTSC или RGB, смотря какая плата и какой файл.",
+        "Клавиатуры PS/2 и USB, геймпад NES.",
+        "PSRAM не обязательна: без неё используется файл подкачки на SD-карте."
+      ]
+    }
+  },
+  "entries": [
+    {
+      "id": "pico-vector06c",
+      "title": "Vector-06C (Murmulator)",
+      "description": "Vector-06C, a Soviet home computer. Programs, floppy, hard disk and RAM disk images from the SD card, snapshots.",
+      "controls": "Alt: menu, Alt+F3: load and run, F11: reset to ROM, F12: start from RAM.",
+      "launcher": false
+    }
+  ],
+  "files": [
+    {
+      "match": "*-v06c-*",
+      "variant": ""
+    },
+    {
+      "match": "*-TV-SOFT-PAL-*",
+      "variant": "PAL"
+    },
+    {
+      "match": "*-TV-SOFT-NTSC-*",
+      "variant": "NTSC"
+    },
+    {
+      "match": "*-TV-RGB-*",
+      "video": "RGB"
+    }
+  ]
+}
