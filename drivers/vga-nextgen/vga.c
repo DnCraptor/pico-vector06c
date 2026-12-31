@@ -42,7 +42,7 @@ static int visible_line_size = 640 / 2;
 static int dma_chan_ctrl;
 static int dma_chan;
 
-volatile static uint8_t* graphics_buffer = 0;
+static uint8_t* volatile graphics_buffer = 0;
 static int client_buffer_width = 320;
 static int client_buffer_stride = 320;   // физ. шаг строки; по умолчанию = width
 static int client_buffer_height = 240;

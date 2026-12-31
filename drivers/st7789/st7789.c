@@ -155,6 +155,7 @@ void create_dma_channel() {
 ///#define RGB888(c) ((R(c) << 14) | (G(c) << 9) | B(c) << 3)
 
 //RRRR RGGG GGGB BBBB
+#undef RGB888 // своя упаковка вместо общей из graphics.h
 #ifdef ILI9341
 #define RGB888(r, g, b) ((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
 #else

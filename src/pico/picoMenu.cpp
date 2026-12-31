@@ -1790,6 +1790,9 @@ void showAboutDialog()
         "Murmulator community:",
         "https://t.me/ZX_MURMULATOR/279905",
         "",
+#ifdef PORT_VERSION
+        "Version: " PORT_VERSION,
+#endif
         "Build: " __DATE__ " " __TIME__,
         "",
         "Enter / Esc - close"

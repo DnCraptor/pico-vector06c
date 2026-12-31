@@ -1,6 +1,7 @@
 #include <cstring>
 #include <cstdarg>
 #include <algorithm>
+#include <atomic>
 
 #include <pico/multicore.h>
 #include <pico/stdlib.h>
@@ -471,12 +472,13 @@ static void checkHardResetCombo(PalKeyCode vk, bool pressed) {
     }
 }
 
-#if 1
+// PS/2, USB и геймпады опрашивает одно ядро (на VGA и TV - ядро 1, на HDMI -
+// ядро 0), а читают очередь меню и эмуляция на ядре 0. Один писатель и один
+// читатель: каждый меняет только свой индекс.
 static constexpr unsigned KEY_ACTION_QUEUE_SIZE = 64;
 static PalKeyCodeAction keyActions[KEY_ACTION_QUEUE_SIZE];
-static unsigned keyActionHead = 0;
-static unsigned keyActionTail = 0;
-static unsigned keyActionCount = 0;
+static std::atomic<unsigned> keyActionHead{0};
+static std::atomic<unsigned> keyActionTail{0};
 
 inline static void addKey(PalKeyCode vk, bool pressed) {
     // Ctrl+Alt+Del — аппаратный сброс через watchdog. Ловится на самом нижнем
@@ -485,19 +487,22 @@ inline static void addKey(PalKeyCode vk, bool pressed) {
     // независимо от того, что сейчас на экране, и Alt/меню не рвут цепочку.
     checkHardResetCombo(vk, pressed);
 
-    if (keyActionCount >= KEY_ACTION_QUEUE_SIZE)
+    const unsigned tail = keyActionTail.load(std::memory_order_relaxed);
+    if (tail - keyActionHead.load(std::memory_order_acquire) == KEY_ACTION_QUEUE_SIZE)
         return;
-    keyActions[keyActionTail] = PalKeyCodeAction(vk, pressed);
-    keyActionTail = (keyActionTail + 1) % KEY_ACTION_QUEUE_SIZE;
-    keyActionCount++;
+    auto& action = keyActions[tail % KEY_ACTION_QUEUE_SIZE];
+    action.vk = vk;
+    action.pressed = pressed;
+    keyActionTail.store(tail + 1, std::memory_order_release);
 }
 
 static PalKeyCodeAction __not_in_flash_func(popKeyAction)() {
-    if (keyActionCount == 0)
-        return PalKeyCodeAction();
-    PalKeyCodeAction action = keyActions[keyActionHead];
-    keyActionHead = (keyActionHead + 1) % KEY_ACTION_QUEUE_SIZE;
-    keyActionCount--;
+    const unsigned head = keyActionHead.load(std::memory_order_relaxed);
+    if (head == keyActionTail.load(std::memory_order_acquire))
+        return {};
+    const auto& slot = keyActions[head % KEY_ACTION_QUEUE_SIZE];
+    PalKeyCodeAction action(slot.vk, slot.pressed);
+    keyActionHead.store(head + 1, std::memory_order_release);
     return action;
 }
 
@@ -506,31 +511,12 @@ PalKeyCodeAction getKey() {
 }
 
 void __not_in_flash_func(processKeys)() {
-    if (keyActionCount == 0 || !g_emulation)
+    if (!g_emulation)
         return;
-    PalKeyCodeAction action = popKeyAction();
-    g_emulation->machineKey(action.vk, action.pressed);
+    const auto action = popKeyAction();
+    if (action.vk != PK_NONE)
+        g_emulation->machineKey(action.vk, action.pressed);
 }
-#else
-volatile static PalKeyCodeAction lastKey;
-volatile static bool isLastKey;
-inline static void addKey(PalKeyCode vk, bool pressed) {
-    lastKey.vk = vk;
-    lastKey.pressed = pressed;
-    isLastKey = true;
-}
-PalKeyCodeAction getKey() {
-    if (!isLastKey) return PalKeyCodeAction();
-    isLastKey = false;
-    return lastKey;
-}
-void processKeys() {
-    if (isLastKey && g_emulation) {
-        isLastKey = false;
-        g_emulation->machineKey(lastKey.vk, lastKey.pressed);
-    }
-}
-#endif
 
 void repeat_handler() {
     /// TODO
@@ -931,15 +917,15 @@ static int s_psram_max_freq_mhz = 133;
 uint8_t* PSRAM_DATA = (uint8_t*)0x11000000;
 uint32_t __not_in_flash_func(butter_psram_size)() {
     if (BUTTER_PSRAM_SIZE != -1) return BUTTER_PSRAM_SIZE;
-    for(register int i = MB8; i < MB16; i += 4096)
+    for(int i = MB8; i < MB16; i += 4096)
         PSRAM_DATA[i] = 16;
-    for(register int i = MB4; i < MB8; i += 4096)
+    for(int i = MB4; i < MB8; i += 4096)
         PSRAM_DATA[i] = 8;
-    for(register int i = MB1; i < MB4; i += 4096)
+    for(int i = MB1; i < MB4; i += 4096)
         PSRAM_DATA[i] = 4;
-    for(register int i = 0; i < MB1; i += 4096)
+    for(int i = 0; i < MB1; i += 4096)
         PSRAM_DATA[i] = 1;
-    register uint32_t res = PSRAM_DATA[MB16 - 4096];
+    uint32_t res = PSRAM_DATA[MB16 - 4096];
     // Без микросхемы на месте PSRAM читается что попало (часто одно и то же
     // значение по всем адресам), поэтому проверяем, что размер — один из
     // возможных и что по адресам 0 и 1 МБ читаются разные записанные метки.
@@ -949,7 +935,7 @@ uint32_t __not_in_flash_func(butter_psram_size)() {
         BUTTER_PSRAM_SIZE = 0;
         return 0;
     }
-    for (register int i = MB16 - MB1; i < MB16; i += 4096) {
+    for (int i = MB16 - MB1; i < MB16; i += 4096) {
         if (res != PSRAM_DATA[i]) {
             BUTTER_PSRAM_SIZE = 0;
             return 0;
@@ -1211,14 +1197,13 @@ int main() {
     uint BUTTER_PSRAM_GPIO = rp2350a ? BUTTER_PSRAM_GPIO_RP2350A
                                       : BUTTER_PSRAM_GPIO_RP2350B;
     psram_init_with_freq(BUTTER_PSRAM_GPIO, 133);
-#if PICO_PC
-    // PSRAM на PICO-PC необязательна. Если микросхемы нет, вывод CS (GPIO8)
-    // возвращается в исходное состояние, а окно PSRAM закрывается для записи.
+    // PSRAM необязательна. Определяем её до запуска остальной периферии: на
+    // Murmulator 1.x вывод CS (GPIO19) общий с SCK отдельной SPI PSRAM. Если
+    // микросхемы нет, вывод освобождается, а окно закрывается для записи.
     if (!butter_psram_size()) {
         gpio_set_function(BUTTER_PSRAM_GPIO, GPIO_FUNC_NULL);
         hw_clear_bits(&xip_ctrl_hw->ctrl, XIP_CTRL_WRITABLE_M1_BITS);
     }
-#endif
     exception_set_exclusive_handler(HARDFAULT_EXCEPTION, sigbus);
 #else
     hw_set_bits(&vreg_and_chip_reset_hw->vreg, VREG_AND_CHIP_RESET_VREG_VSEL_BITS);
@@ -1252,7 +1237,7 @@ int main() {
     init_sound();
 ///    pcm_setup(SOUND_FREQUENCY, SOUND_FREQUENCY * 2 / 50); // 882 * 2  = 1764
 #ifdef PSRAM
-    if (BUTTER_PSRAM_SIZE <= 0)
+    if (!butter_psram_size())
         init_psram();
 #endif
     // send kbd reset only after initial process passed

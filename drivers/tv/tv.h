@@ -5,7 +5,8 @@
 #define PIO_VIDEO pio0
 #define PIO_VIDEO_ADDR pio0
 
-#define TV_BASE_PIN (6)
+// Выводы те же, что у VGA: на Murmulator 1.x с GPIO6, на Murmulator 2.0 с GPIO12
+#define TV_BASE_PIN (VGA_BASE_PIN)
 
 // TODO: Сделать настраиваемо
 static const uint8_t textmode_palette[16] = {

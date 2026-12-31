@@ -11,7 +11,9 @@
 #include <hardware/watchdog.h>
 #include "hway.h"
 
-extern "C" FIL g_file = {};
+extern "C" {
+FIL g_file = {};
+}
 
 // Аппаратная перезагрузка устройства (та же, что по Ctrl+Alt+Del): взводим
 // watchdog на минимальный таймаут и зависаем — сброс происходит почти мгновенно.
