@@ -4,7 +4,7 @@
 микроконтроллере RP2040 (Raspberry Pi Pico) и RP2350 (Raspberry Pi Pico 2).
 
 Поддерживается только сборка из корневого `CMakeLists.txt` через Pico SDK/CMake.
-Техническое задание и журнал работ — в `vector06c_refactoring_plan.md`.
+История версий — в [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -24,7 +24,7 @@
 | `m2` | Murmulator 2.0    |
 | `z0` | Waveshare PiZero  |
 | `PC` | Olimex PICO-PC    |
-| `DV` | Pimaronu Pico DV  |
+| `DV` | Pimoroni Pico DV  |
 
 **Чип:**
 
@@ -45,9 +45,9 @@
 
 **Примеры разбора имени:**
 
-- `m1p2-v06c-400-HDMI-DVI-0.5.8.uf2` — Murmulator 1.x, Pico 2 (RP2350), 400 МГц, цифровой HDMI/DVI
-- `m2p2-v06c-440-TV-SOFT-PAL-0.5.8.uf2` — Murmulator 2.0, Pico 2 (RP2350), 440 МГц, программный композит PAL
-- `m1p2-v06c-440-TV-SOFT-NTSC-0.5.8.uf2` — Murmulator 1.x, Pico 2 (RP2350), 440 МГц, программный композит NTSC
+- `m1p2-v06c-400-HDMI-DVI-0.7.8.uf2` — Murmulator 1.x, Pico 2 (RP2350), 400 МГц, цифровой HDMI/DVI
+- `m2p2-v06c-400-TV-SOFT-PAL-0.7.8.uf2` — Murmulator 2.0, Pico 2 (RP2350), 400 МГц, программный композит PAL
+- `m1p2-v06c-400-TV-SOFT-NTSC-0.7.8.uf2` — Murmulator 1.x, Pico 2 (RP2350), 400 МГц, программный композит NTSC
 
 ### Что выбрать под свой монитор
 
@@ -55,7 +55,7 @@
 - **HDMI-монитор/телевизор** → `HDMI-DVI` (частота при этом зафиксирована на 400 МГц).
 - **Обычный телевизор по композиту** (RCA): для нашего стандарта — `TV-SOFT-PAL`; `TV-SOFT-NTSC` — если телевизор/монитор ждёт NTSC.
 
-Плата (`m1`/`m2`) в имени файла должна совпадать с вашим железом.
+Плата (`m1`/`m2`/`z0`/`PC`/`DV`) в имени файла должна совпадать с вашим железом.
 
 ---
 
@@ -178,9 +178,34 @@
 - Способ вывода: `SOFTTV` (+ опционально `TV_NTSC` для NTSC вместо PAL),
   `VGA_DRV` или `HDMI_DVI`.
 - `CPU_MHZ` — системная частота (для `HDMI_DVI` принудительно 400).
-- `PICO_BOARD` — плата (`murmulator` или `murmulator2`).
+- `PICO_BOARD` — плата: `murmulator`, `murmulator2`, `olimex-pico-pc`,
+  `pimoroni-pico-dv`, `waveshare_rp2040_pizero`, `waveshare_rp2350_pizero`.
 
 Готовый `.uf2` появляется в каталоге сборки (bin) под именем по схеме выше.
+
+## Builds
+
+Имя файла: `<плата><чип>-v06c-<МГц>-[I2S-|PWM-]<видео>-<версия>.uf2`.
+
+| Префикс | Плата | Чип | Видео | Звук |
+|---|---|---|---|---|
+| `m1p1`, `m2p1` | Murmulator 1.x, 2.0 | RP2040 | `HDMI-DVI`, `VGA`, `TV-SOFT-PAL`, `TV-SOFT-NTSC` | I2S или PWM, определяется при старте |
+| `m1p2`, `m2p2` | Murmulator 1.x, 2.0 | RP2350 | `HDMI-DVI`, `VGA`, `TV-SOFT-PAL`, `TV-SOFT-NTSC`, `TV-RGB` | I2S или PWM, определяется при старте |
+| `PCp1`, `PCp2` | Olimex PICO-PC | RP2040, RP2350 | `HDMI-DVI` | PWM |
+| `DVp1`, `DVp2` | Pimoroni Pico DV | RP2040, RP2350 | `HDMI-DVI` | I2S |
+| `z0p1`, `z0p2` | Waveshare PiZero | RP2040, RP2350 | `HDMI-DVI` | I2S или PWM, определяется при старте |
+
+Для плат со звуком «определяется при старте» файл один: при запуске прошивка сама проверяет,
+подключён ли I2S-ЦАП (TDA1387), и без него выводит звук через PWM. В `HDMI-DVI` на RP2350 звук
+идёт и по самому HDMI.
+
+## TODO
+
+В релизах нет:
+
+- **`TV-RGB` на RP2040.** Собирается, но ни разу не выпускалось и не проверялось.
+- **TFT (`TFT`, `ILI9341`) и старый драйвер HDMI (`HDMI`), все платы.** Не собирается: в `drivers/st7789/st7789.c`
+  и `drivers/hdmi/hdmi.c` нет функций сдвига картинки, которые вызывает `src/Main.cpp:693`.
 
 ## Клавиши и назначения встроенного ПЗУ
 
