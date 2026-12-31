@@ -11,7 +11,8 @@
   "psram": "optional",
   "audio": [
     "I2S",
-    "PWM"
+    "PWM",
+    "HDMI"
   ],
   "screenshots": [
     "screens/1.png",
