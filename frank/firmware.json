@@ -13,6 +13,11 @@
     "I2S",
     "PWM"
   ],
+  "screenshots": [
+    "screens/1.png",
+    "screens/2.png",
+    "screens/3.png"
+  ],
   "text": {
     "en": {
       "excerpt": "Vector-06C, a Soviet home computer: tapes, floppy and hard disk images, RAM disks and snapshots.",
