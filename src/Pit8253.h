@@ -80,6 +80,7 @@ class Pit8253Counter : public EmuObject //PassiveDevice
         int m_counterInitValue;
         bool m_isCounting;
         int m_countDelay = 0;
+        bool m_wasShot = false; // режим 4: строб уже выдан
 
         void setMode(int mode);
         void setHalfOfCounter();

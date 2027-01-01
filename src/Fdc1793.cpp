@@ -111,6 +111,8 @@ void Fdc1793::writeByte(int addr, uint8_t value)
         case 0:
             // command register
             m_lastCommand = (value & 0xF0) >> 4;
+            m_irq = false;
+            m_cmdTime = g_emulation->getCurClock();
             switch (m_lastCommand) {
                 case 0:
                     // restore
@@ -159,43 +161,52 @@ void Fdc1793::writeByte(int addr, uint8_t value)
                 case 8:
                 case 9:
                     // read
-                    if (!m_images[m_disk])
+                    if (!m_images[m_disk]) {
+                        generateInt();
                         break;
+                    }
                     m_images[m_disk]->setCurHead(m_head);
                     m_images[m_disk]->setCurTrack(m_track);
-                    if (m_sector <= m_images[m_disk]->getSectors()) {
+                    if (m_sector > 0 && m_sector <= m_images[m_disk]->getSectors()) {
                         m_images[m_disk]->startSectorAccess(m_sector - 1);
                         m_accessMode = FAM_READING;
                         m_status = 0x03;
                     } else {
                         m_accessMode = FAM_WAITING;
                         m_status = 0x10;
+                        generateInt();
                     }
                     break;
                 case 0xA:
                 case 0xB:
                     // write
-                    if (!m_images[m_disk])
+                    if (!m_images[m_disk]) {
+                        generateInt();
                         break;
+                    }
                     if (m_images[m_disk]->getWriteProtectStatus()) {
                         m_status = 0x40;
+                        generateInt();
                         break;
                     }
                     m_images[m_disk]->setCurHead(m_head);
                     m_images[m_disk]->setCurTrack(m_track);
-                    if (m_sector <= m_images[m_disk]->getSectors()) {
+                    if (m_sector > 0 && m_sector <= m_images[m_disk]->getSectors()) {
                         m_images[m_disk]->startSectorAccess(m_sector - 1);
                         m_accessMode = FAM_WRITING;
                         m_status = 0x03;
                     } else {
                         m_accessMode = FAM_WAITING;
                         m_status = 0x80;
+                        generateInt();
                     }
                     break;
                 case 0xC:
                     // read address
-                    if (!m_images[m_disk])
+                    if (!m_images[m_disk]) {
+                        generateInt();
                         break;
+                    }
                     m_addressId[0] = m_track;
                     m_addressId[1] = m_head;
                     m_addressId[2] = m_images[m_disk]->readSectorAddress() + 1;
@@ -205,7 +216,6 @@ void Fdc1793::writeByte(int addr, uint8_t value)
                     m_addressIdCnt = 6;
                     m_accessMode = FAM_READING;
                     m_status = 0x03;
-                    m_cmdTime = g_emulation->getCurClock();
                 break;
                 case 0xD:
                     // force interrupt
@@ -224,6 +234,7 @@ void Fdc1793::writeByte(int addr, uint8_t value)
                     m_indexDataCnt = 0;
                     m_writeTrackCnt = 0;
                     m_status = 0x03;
+                    generateInt();
                     break;
             }
             break;
@@ -250,14 +261,16 @@ void Fdc1793::writeByte(int addr, uint8_t value)
                     }
                 } else {
                     m_images[m_disk]->writeNextByte(m_data);
+                    m_cmdTime = g_emulation->getCurClock();
                     if (!m_images[m_disk]->getReadyStatus()) {
-                        if (m_lastCommand == 0xB) {
+                        if (m_lastCommand == 0xB && m_sector < m_images[m_disk]->getSectors()) {
                             m_images[m_disk]->startSectorAccess(m_sector++);
                             m_status = 0x03;
                         }
                         else {
                             m_accessMode = FAM_WAITING;
                             m_status = 0x00;
+                            generateInt();
                         }
                     }
                 }
@@ -293,7 +306,7 @@ bool Fdc1793::writeTrackByte(uint8_t val)
                         (track == m_track) &&
                         (side == m_head) &&
                         (sectorSize == m_images[m_disk]->getSectorSize()) &&
-                        (sector <= m_images[m_disk]->getSectors());
+                        (sector > 0 && sector <= m_images[m_disk]->getSectors());
                 if (m_indexDataValid) {
                     m_images[m_disk]->setCurHead(m_head);
                     m_images[m_disk]->setCurTrack(m_track);
@@ -318,7 +331,7 @@ bool Fdc1793::writeTrackByte(uint8_t val)
         }
     }
 
-    if (++m_writeTrackCnt >= 6125/*5208*/)
+    if (++m_writeTrackCnt >= 6250)
         return false;
 
     return true;
@@ -332,6 +345,7 @@ uint8_t Fdc1793::readByte(int addr)
     switch(addr) {
         case 0: {
             // status register
+            checkMultiSectorTimeout();
             m_irq = false;
 
             if (!(m_images[m_disk]) || !m_images[m_disk]->getImagePresent())
@@ -398,17 +412,20 @@ uint8_t Fdc1793::readByte(int addr)
                     if (m_addressIdCnt == 0) {
                         m_accessMode = FAM_WAITING;
                         m_status = 0x00;
+                        generateInt();
                     }
                 } else if (m_images[m_disk]) {
                     m_data = m_images[m_disk]->readNextByte();
+                    m_cmdTime = g_emulation->getCurClock();
                     if (!m_images[m_disk]->getReadyStatus()) {
-                        if (m_lastCommand == 9) {
+                        if (m_lastCommand == 9 && m_sector < m_images[m_disk]->getSectors()) {
                             m_images[m_disk]->startSectorAccess(m_sector++);
                             m_status = 0x01;
                         }
                         else {
                             m_accessMode = FAM_WAITING;
                             m_status = 0x00;
+                            generateInt();
                         }
                     }
                 }
@@ -425,6 +442,29 @@ void Fdc1793::generateInt()
     m_irq = true;
     // call core.inte()
 }
+
+// Многосекторное чтение или запись, которую программа бросила на полпути,
+// контроллер сам завершает прерыванием. Здесь это происходит через 300 мс
+// после последнего обмена.
+void Fdc1793::checkMultiSectorTimeout()
+{
+    if ((m_lastCommand != 0x9 && m_lastCommand != 0xB) || m_accessMode == FAM_WAITING)
+        return;
+
+    if (g_emulation->getCurClock() - m_cmdTime > uint64_t(g_emulation->getFrequency()) * 3 / 10) {
+        m_accessMode = FAM_WAITING;
+        m_status = 0x00;
+        generateInt();
+    }
+}
+
+
+bool Fdc1793::getIrq()
+{
+    checkMultiSectorTimeout();
+    return m_irq;
+}
+
 
 bool Fdc1793::getDrq()
 {
@@ -513,7 +553,7 @@ bool Fdc1793::loadState(SnapshotReader& reader, uint16_t version)
         state.writeTrackState > WTS_WR_DATA ||
         state.indexDataValid > 1 ||
         state.indexDataCnt < 0 || state.indexDataCnt > 4 ||
-        state.writeTrackCnt < 0 || state.writeTrackCnt > 6125 ||
+        state.writeTrackCnt < 0 || state.writeTrackCnt > 6250 ||
         state.sectorDataCnt < 0)
         return false;
 

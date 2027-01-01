@@ -111,13 +111,7 @@ bool WavReader::tryWavFormat()
     len -= 4;
 
     uint32_t dataSize = m_file.read32();
-    len -=4;
-    if (len < dataSize) {
-        reportError("Invalid WAV file format:");
-        m_file.close();
-        return false;
-    }
-    len = dataSize;
+    len = dataSize; // обрезанный файл играем, сколько его есть
 
     signature = m_file.read32();
     if (signature != 0x45564157) { // "WAVE"
@@ -127,21 +121,23 @@ bool WavReader::tryWavFormat()
     }
     len -= 4;
 
+    bool fmtFound = false;
     while (len >= 8) {
         signature = m_file.read32();
         dataSize = m_file.read32();
         len -= 8;
-            if (len < dataSize || dataSize < 16) {
-                reportError("Invalid WAV file format:");
-                m_file.close();
-                return false;
-            }
+        if (len < dataSize || (signature == 0x20746D66 && dataSize < 16)) {
+            reportError("Invalid WAV file format:");
+            m_file.close();
+            return false;
+        }
         if (signature == 0x20746D66) { // "fmt "
             uint16_t compression = m_file.read16();
             m_channels = m_file.read16();
             m_sampleRate = m_file.read32();
             m_file.skip(6);
-            m_bytesPerSample = m_file.read16() / 8;
+            const uint16_t bitsPerSample = m_file.read16();
+            m_bytesPerSample = bitsPerSample / 8;
             len -= 16;
             m_file.skip(dataSize - 16);
             len -= (dataSize - 16);
@@ -151,11 +147,17 @@ bool WavReader::tryWavFormat()
                 m_file.close();
                 return false;
             }
-            if (m_channels > 2 || m_bytesPerSample > 2) {
+            if (m_channels < 1 || m_channels > 2 || (bitsPerSample != 8 && bitsPerSample != 16)) {
                 reportError("Invalid WAV file format, should be mono or stereo and 8 or 16 bit:");
                 m_file.close();
                 return false;
             }
+            if (int(m_sampleRate) <= 0) {
+                reportError("Invalid WAV sample rate:");
+                m_file.close();
+                return false;
+            }
+            fmtFound = true;
             break;
         } else {
             m_file.skip(dataSize);
@@ -163,15 +165,18 @@ bool WavReader::tryWavFormat()
         }
     }
 
+    if (!fmtFound) {
+        reportError("Invalid WAV file format:");
+        m_file.close();
+        return false;
+    }
+
     while (len >= 8) {
         signature = m_file.read32();
         dataSize = m_file.read32();
         len -= 8;
-            if (len < dataSize) {
-                reportError("Invalid WAV file format:");
-                m_file.close();
-                return false;
-            }
+        if (len < dataSize)
+            dataSize = len;
         if (signature == 0x61746164) // "data"
             break;
         else {
@@ -218,6 +223,11 @@ bool WavReader::tryCswFormat()
     }
 
     m_sampleRate = m_file.read16();
+    if (m_sampleRate == 0) {
+        reportError("Invalid CSW sample rate:");
+        m_file.close();
+        return false;
+    }
 
     uint8_t compression = m_file.read8();
 
@@ -332,8 +342,10 @@ bool WavReader::getCurValue()
         m_isOpen = false;
         m_file.close();
         g_emulation->setTemporarySpeedUpFactor(0);
-        if (m_tapeRedirector)
+        if (m_tapeRedirector) {
             m_tapeRedirector->closeFile();
+            m_tapeRedirector = nullptr;
+        }
         return false;
     }
 }

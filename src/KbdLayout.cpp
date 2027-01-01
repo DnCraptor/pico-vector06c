@@ -63,8 +63,18 @@ void KbdLayout::processKey(PalKeyCode keyCode, bool isPressed, unsigned unicodeK
             emuKey = translateUnicodeKey(unicodeKey, keyCode != PK_NONE ? keyCode : m_lastPalKeyPressedCode, shift, lang);
             if (emuKey == EK_NONE) {
                 emuKey = translateKey(keyCode);
-                if (emuKey == EK_SHIFT)
+                if (emuKey == EK_SHIFT) {
+                    // Shift отпущен раньше клавиши: иначе она залипнет
+                    if (!isPressed && m_shiftPressed && m_shiftKeyCount) {
+                        for (int i = 0; i < EMU_KEY_COUNT; i++)
+                            if (m_shiftKeys[i]) {
+                                kbd->processKey(static_cast<EmuKey>(i), false);
+                                m_shiftKeys[i] = false;
+                            }
+                        m_shiftKeyCount = 0;
+                    }
                     m_shiftPressed = isPressed;
+                }
                 kbd->processKey(emuKey, isPressed);
                 if (isPressed && emuKey != EK_SHIFT && emuKey != EK_LANG) {// SDL issue, see below
                     m_lastNonUnicodeKey = emuKey;

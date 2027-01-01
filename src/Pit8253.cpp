@@ -59,6 +59,8 @@ void __not_in_flash_func(Pit8253Counter::planIrq)()
         ticksToUpdate = !m_out ? 1 : m_counter - 1  + m_countDelay;
     else if (m_mode == 0 && !m_out)
         ticksToUpdate = m_counter + m_countDelay;
+    else if (m_mode == 4 && m_isCounting)
+        ticksToUpdate = !m_out ? 1 : (m_wasShot ? 0 : m_counter + m_countDelay);
 
     if (ticksToUpdate)
         m_helper->updateAndScheduleNext((g_emulation->getCurClock() / m_kDiv + ticksToUpdate) * m_kDiv);
@@ -75,9 +77,11 @@ void __not_in_flash_func(Pit8253Counter::operateForTicks)(int ticks)
         m_countDelay -= ticksToSkip;
         if (m_out)
             m_tempSumOut += ticksToSkip;
-        if (!ticks)
-            return;
     }
+
+    // Без этого режим 0 с нулевым счётчиком срабатывал при нулевом приращении
+    if (!ticks)
+        return;
 
     if (!m_gate) {
         if (m_out)
@@ -176,8 +180,20 @@ void __not_in_flash_func(Pit8253Counter::operateForTicks)(int ticks)
                     --m_counter;
             }
             break;
-        case 1:
         case 4:
+            if (m_isCounting) {
+                m_tempSumOut += ticks;
+                if (!m_wasShot && ticks > m_counter) {
+                    --m_tempSumOut;
+                    ++m_sumOutTicks;
+                    m_wasShot = true;
+                }
+                m_counter = (m_counter - ticks) & 0xffff;
+            } else if (m_out)
+                m_tempSumOut += ticks;
+            m_out = m_wasShot || m_counter != 0;
+            break;
+        case 1:
         case 5:
         default:
             if (m_out)
@@ -218,9 +234,8 @@ void __not_in_flash_func(Pit8253Counter::updateState)()
         curPhase = uint32_t(curClock % uint64_t(kDiv));
     }
 
-    // Порядок сохранён: operateForTicks() может изменить m_out даже при ticks == 0
-    // (режимы 2 и 3 пересчитывают m_out безусловно), поэтому две проверки m_out
-    // не сворачиваются в одну и ранний выход при нулевом приращении недопустим.
+    // operateForTicks() может изменить m_out, поэтому две проверки m_out
+    // не сворачиваются в одну.
     if (m_out)
         m_tempAddOutClocks -= int(prevPhase);
 
@@ -289,6 +304,7 @@ void Pit8253Counter::setMode(int mode)
         updateState();
 
     m_mode = mode;
+    m_wasShot = false;
 
     switch (m_mode) {
         case 0:
@@ -297,11 +313,11 @@ void Pit8253Counter::setMode(int mode)
             break;
         case 2:
         case 3:
+        case 4:
             m_isCounting = false;
             m_out = true;
             break;
         case 1:
-        case 4:
         case 5:
             // not implemented yet
             m_isCounting = false;
@@ -357,8 +373,13 @@ void Pit8253Counter::setCounter(uint16_t counter)
             m_isCounting = true;
             m_countDelay = 2;
             break;
-        case 1:
         case 4:
+            m_counter = m_counterInitValue;
+            m_isCounting = true;
+            m_wasShot = false;
+            m_out = true;
+            break;
+        case 1:
         case 5:
         default:
             // not implemented yet
@@ -380,6 +401,7 @@ void Pit8253Counter::setGate(bool gate)
     m_gate = gate;
     switch (m_mode) {
         case 0:
+        case 4:
             m_isCounting = gate;
             break;
         case 2:
@@ -401,6 +423,7 @@ bool Pit8253Counter::getOut()
 {
     switch (m_mode) {
         case 0:
+        case 4:
             return m_out;
         case 2:
         case 3:
@@ -482,7 +505,7 @@ void Pit8253::writeByte(int addr, uint8_t value)
                     m_counters[counterNum]->updateState();
                 m_latched[counterNum] = true;
                 m_latches[counterNum] = m_counters[counterNum]->m_counter;
-                m_waitingHi[counterNum] = false;
+                m_waitingHi[counterNum] = (m_rlModes[counterNum] == PRLM_HIGHBYTE);
             }
         } else {
             // установка режима счетчика
@@ -526,11 +549,13 @@ uint8_t Pit8253::readByte(int addr)
             m_counters[addr]->updateState();
         uint16_t cntVal = m_latched[addr] ? m_latches[addr] : m_counters[addr]->m_counter;
         uint8_t res = m_waitingHi[addr] ? (cntVal & 0xff00) >> 8 : cntVal & 0xff;
-        if (/* m_latched[addr] && */ m_waitingHi[addr])
-            m_latched[addr] = false;
-
-        if (m_rlModes[addr] == PRLM_WORD)
+        // Защёлка держится, пока не прочитаны все байты, заданные режимом
+        if (m_rlModes[addr] == PRLM_WORD) {
+            if (m_waitingHi[addr])
+                m_latched[addr] = false;
             m_waitingHi[addr] = !m_waitingHi[addr];
+        } else
+            m_latched[addr] = false;
 
         return res;
     }

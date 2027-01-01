@@ -58,7 +58,7 @@ public:
         void setDrive(int drive);
         void setHead(int head);
 
-        bool getIrq() {return m_irq;}
+        bool getIrq();
         bool getDrq();
 
         // Подключение рбраза диска
@@ -100,6 +100,7 @@ public:
         bool writeTrackByte(uint8_t val);
 
         void generateInt();
+        void checkMultiSectorTimeout();
 };
 
 

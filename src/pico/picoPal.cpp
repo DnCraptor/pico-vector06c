@@ -440,7 +440,8 @@ std::string palOpenFileDialog(const std::string& title, const std::string& filte
 
         if (write && inputFocused && pk.pressed) {
             bool changed = true;
-            if (pk.vk >= PK_1 && pk.vk <= PK_0) t2 += '1' + pk.vk - PK_1;
+            if (pk.vk == PK_0) t2 += '0';
+            else if (pk.vk >= PK_1 && pk.vk < PK_0) t2 += '1' + pk.vk - PK_1;
             else if (pk.vk >= PK_A && pk.vk <= PK_Z) t2 += 'a' + pk.vk - PK_A;
             else if (pk.vk == PK_SPACE) t2 += ' ';
             else if (pk.vk == PK_PERIOD) t2 += '.';
