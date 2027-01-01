@@ -420,7 +420,7 @@ uint8_t Fdc1793::readByte(int addr)
                     if (!m_images[m_disk]->getReadyStatus()) {
                         if (m_lastCommand == 9 && m_sector < m_images[m_disk]->getSectors()) {
                             m_images[m_disk]->startSectorAccess(m_sector++);
-                            m_status = 0x01;
+                            m_status = 0x03;
                         }
                         else {
                             m_accessMode = FAM_WAITING;
