@@ -206,8 +206,15 @@ endif ()
 # performance:
 target_compile_options(${PROJECT_NAME} PRIVATE
     -O3 -ffunction-sections -fdata-sections
+    # Обработчики вывода видео работают из RAM: циклы в них не должны
+    # превращаться в вызовы memset/memcpy из flash.
+    -fno-tree-loop-distribute-patterns
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti -fno-threadsafe-statics>
 )
+if(PICO_PLATFORM MATCHES "rp2040")
+    # Деление и memset нужны обработчикам видео, поэтому тоже лежат в RAM.
+    target_compile_definitions(${PROJECT_NAME} PRIVATE PICO_DIVIDER_IN_RAM=1 PICO_MEM_IN_RAM=1)
+endif()
 target_link_options(${PROJECT_NAME} PRIVATE -Wl,--gc-sections)
 
 include(CheckIPOSupported)

@@ -2007,9 +2007,9 @@ static void gen_numname (
 			j++;
 		}
 	}
-	do {	/* Append the suffix */
-		dst[j++] = (i < 8) ? ns[i++] : ' ';
-	} while (j < 8);
+	for ( ; i < 8; i++, j++)	/* Append the suffix (j <= i, so the body never exceeds 8 characters) */
+		dst[j] = ns[i];
+	if (j < 8) memset(dst + j, ' ', 8 - j);
 }
 #endif	/* FF_USE_LFN && !FF_FS_READONLY */
 

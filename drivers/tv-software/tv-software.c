@@ -299,8 +299,9 @@ void graphics_set_video_content_mode(graphics_video_content_mode_t mode)
  * но helper сохраняет корректность и для коротких невыровненных участков
  * синхронизации/цветовой вспышки.
  */
-static inline __attribute__((always_inline))
-void tv_fill_u8(void* dst_void, int value, size_t count)
+// Отдельная функция в RAM: вызовов больше шестидесяти, встраивание заняло бы
+// несколько килобайт SRAM.
+static void __noinline __not_in_flash_func(tv_fill_u8)(void* dst_void, int value, size_t count)
 {
     uint8_t* dst = (uint8_t*)dst_void;
     const uint8_t byte = (uint8_t)value;
