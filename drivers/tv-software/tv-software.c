@@ -1746,8 +1746,8 @@ static bool __time_critical_func(video_timer_callbackTV)(repeating_timer_t* rt) 
                     render_menu_text_line_tv(
                         output_buffer8, y, img_H,
                         output_width, li);
-                    break;
-                }
+                    // Не break: он вышел бы из while, и строка не попала бы в DMA
+                } else
 #endif
 
                 switch (tv_out_mode.mode_bpp) {

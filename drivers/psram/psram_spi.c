@@ -34,10 +34,20 @@ uint32_t psram_size() {
     return _res;
 }
 
+// HDMI занимает все четыре автомата pio0, звук и клавиатура живут на pio1
+#if PICO_RP2040
+#define PSRAM_PIO pio0
+#else
+#define PSRAM_PIO pio2
+#endif
+
 uint32_t init_psram() {
-    psram_spi = psram_spi_init_clkdiv(pio0, -1, 2.0, false);
+    psram_spi = psram_spi_init_clkdiv(PSRAM_PIO, -1, 2.0, false);
     if ( !_psram_size() ) {
-        psram_spi = psram_spi_init_clkdiv(pio0, -1, 2.0, true);
+        psram_spi_uninit(psram_spi, false);
+        psram_spi = psram_spi_init_clkdiv(PSRAM_PIO, -1, 2.0, true);
+        if ( !psram_size() )
+            psram_spi_uninit(psram_spi, true); // микросхемы нет: автомат и каналы DMA свободны
     }
     return psram_size();
 }
